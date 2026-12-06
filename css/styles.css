@@ -199,6 +199,7 @@ legend { font-weight: 600; padding: 0 .4rem; color: var(--heading); }
 }
 .badge-estado.pendiente { background: var(--virtual); color: #4B2A7B; }
 .badge-estado.aprobada { background: var(--referencia); color: #1D5C45; }
+.badge-estado.programada { background: var(--reserva); color: var(--heading); }
 .badge-estado.rechazada,
 .badge-estado.cancelada { background: #FBE1E1; color: #8E1B1B; }
 .badge-estado.realizada { background: var(--card); color: var(--heading); border: 1px solid var(--borde); }
@@ -211,6 +212,38 @@ legend { font-weight: 600; padding: 0 .4rem; color: var(--heading); }
 }
 .notif.nueva { border-left: 4px solid var(--btn); }
 .notif small { color: var(--muted); white-space: nowrap; }
+.agenda-calendario {
+  max-width: 760px;
+  padding: 1.25rem;
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+}
+.agenda-calendario h3 { margin: 0 0 1rem; text-transform: capitalize; }
+.calendario-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .4rem; }
+.dias-semana { margin-bottom: .4rem; color: var(--muted); font-size: .82rem; font-weight: 600; text-align: center; }
+.dia-calendario {
+  display: flex;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .35rem;
+  padding: .4rem;
+  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: .9rem;
+}
+.dia-con-cita { background: var(--btn); border-color: var(--btn); color: var(--blanco); }
+.marca-cita { padding: .08rem .3rem; background: var(--blanco); color: var(--btn); border-radius: 5px; font-size: .67rem; }
+.calendario-leyenda { display: flex; align-items: center; gap: .4rem; margin-top: .75rem; color: var(--muted); font-size: .82rem; }
+.calendario-leyenda span { width: 13px; height: 13px; border-radius: 4px; background: var(--btn); }
+.calendario-agenda { display: grid; gap: .5rem; margin-top: 1rem; }
+.evento-calendario { display: flex; justify-content: space-between; gap: .75rem; padding: .65rem .8rem; background: var(--card); border-radius: 8px; font-size: .9rem; }
+.recordatorio-demo { display: flex; flex-direction: column; gap: .2rem; margin-top: 1rem; padding: .8rem 1rem; background: var(--virtual); border: 1px solid #D5C3F0; border-radius: 8px; font-size: .9rem; }
+.solicitud-doctor h3 { margin: 0 0 .25rem; }
+.solicitud-doctor > p { overflow-wrap: anywhere; }
+.solicitud-doctor .form { margin-top: 1rem; }
 
 /* ---------- Administración ---------- */
 .tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1.25rem; border-bottom: 1px solid var(--borde); }
@@ -244,4 +277,9 @@ td.acc { white-space: nowrap; }
   .hero { padding: 2rem 1.25rem; }
   .hero h1 { font-size: 1.6rem; }
   .breadcrumbs { font-size: .85rem; }
+  .agenda-calendario { padding: .75rem; }
+  .calendario-grid { gap: .2rem; }
+  .dia-calendario { min-height: 54px; padding: .25rem; }
+  .marca-cita { font-size: .6rem; }
+  .evento-calendario { flex-direction: column; gap: .15rem; }
 }

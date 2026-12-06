@@ -54,6 +54,7 @@ const DISTRITOS_CHOTA = [
 const DATOS_INICIALES = {
   usuarios: [
     { id: 'u-admin', nombre: 'Administrador', email: 'admin@citasya.com', telefono: '000000000', password: 'admin123', rol: 'admin' },
+    { id: 'u-doctor', nombre: 'Doctor Demo', email: 'doctor@citasya.com', telefono: '000000001', password: 'doctor123', rol: 'doctor' },
     { id: 'u-demo', nombre: 'Paciente Demo', email: 'paciente@demo.com', telefono: '999999999', password: '123456', rol: 'paciente' },
   ],
   centros: [
@@ -84,6 +85,10 @@ function cargarDB() {
     try {
       const datos = JSON.parse(guardado);
       if (!Array.isArray(datos.solicitudesAtencion)) datos.solicitudesAtencion = [];
+      if (Array.isArray(datos.usuarios) && !datos.usuarios.some((u) => u.id === 'u-doctor')) {
+        datos.usuarios.push({ ...DATOS_INICIALES.usuarios.find((u) => u.id === 'u-doctor') });
+        localStorage.setItem(DB_KEY, JSON.stringify(datos));
+      }
       return datos;
     } catch (e) { /* si está dañado, se reinicia */ }
   }
@@ -138,7 +143,7 @@ const todasEspecialidades = () => [...new Set(
 )].sort();
 
 // Una cita "activa" ocupa la hora: pendiente o aprobada
-const esActiva = (c) => c.estado === 'pendiente' || c.estado === 'aprobada';
+const esActiva = (c) => c.estado === 'pendiente' || c.estado === 'aprobada' || c.estado === 'programada';
 const claveCita = (c) => `${c.fecha} ${c.hora}`;
 
 function notificar(userId, mensaje) {
@@ -180,10 +185,15 @@ function horasDisponibles(medico, fecha) {
 /* ---------- 5. Navegación superior ---------- */
 function renderNav() {
   const u = usuarioActual();
-  let html = '<a href="#/centros">Centros</a>';
+  let html = '<a href="#/centros">Cita virtual</a>';
   if (u) {
     const pendientes = db.notificaciones.filter((n) => n.userId === u.id && !n.leida).length;
     html += `<a href="#/mis-citas">Mis citas${pendientes ? ` <span class="badge">${pendientes}</span>` : ''}</a>`;
+    if (u.rol === 'paciente') html += '<a href="#/recordatorios">Recordatorios</a>';
+    if (u.rol === 'doctor') {
+      const solicitudes = db.solicitudesAtencion.filter((s) => s.estado !== 'programada').length;
+      html += `<a href="#/doctor">Atención médica${solicitudes ? ` <span class="badge">${solicitudes}</span>` : ''}</a>`;
+    }
     if (u.rol === 'admin') {
       const solicitudes = db.citas.filter((c) => c.estado === 'pendiente').length;
       html += `<a href="#/admin">Administración${solicitudes ? ` <span class="badge">${solicitudes}</span>` : ''}</a>`;
@@ -226,6 +236,7 @@ function vistaInicio() {
     <section class="nota" style="margin-top:2rem">
       <strong>Versión demo:</strong> registros y reservas son ficticios y se guardan solo en tu navegador.
       <br>Cuentas de prueba: <code>paciente@demo.com</code> / <code>123456</code> ·
+      Doctor: <code>doctor@citasya.com</code> / <code>doctor123</code> ·
       Admin: <code>admin@citasya.com</code> / <code>admin123</code>
     </section>`;
 }
@@ -345,6 +356,18 @@ function vistaSolicitudAtencion(distritoId, comunidadId) {
           <label>Teléfono<input type="tel" name="telefono" required value="${esc(paciente?.telefono ?? '')}"></label>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>Información médica adicional (opcional)</legend>
+        <p class="muted small">Incluye solo la información que consideres relevante. En esta demo se guarda localmente en este navegador.</p>
+        <div class="grid-2">
+          <label>Fecha de nacimiento<input type="date" name="fechaNacimiento" max="${hoyISO()}"></label>
+          <label>Estatura (cm)<input type="number" name="estaturaCm" min="30" max="250" step="0.1" placeholder="Ej. 165"></label>
+          <label>Peso (kg)<input type="number" name="pesoKg" min="1" max="500" step="0.1" placeholder="Ej. 68.5"></label>
+          <label>Alergias conocidas<textarea name="alergias" rows="2" maxlength="500" placeholder="Si no tienes, puedes dejarlo en blanco"></textarea></label>
+          <label>Enfermedades o antecedentes relevantes<textarea name="antecedentes" rows="2" maxlength="1000" placeholder="Enfermedades crónicas, cirugías u otros antecedentes"></textarea></label>
+          <label>Medicamentos actuales<textarea name="medicamentos" rows="2" maxlength="500" placeholder="Medicamentos que utilizas actualmente"></textarea></label>
+        </div>
+      </fieldset>
       <label>Especialidad que solicita
         <input name="especialidad" required maxlength="100" placeholder="Escribe la especialidad que necesitas">
       </label>
@@ -358,8 +381,64 @@ function vistaSolicitudAtencion(distritoId, comunidadId) {
         <button class="btn" type="submit">Enviar solicitud al hospital</button>
         <a class="btn btn-outline" href="#/centros/${distrito.id}/${comunidad.id}">← Regresar al establecimiento</a>
       </div>
-      <p class="muted small">La solicitud quedará registrada en esta demo y podrás consultarla en “Mis citas”.</p>
+      <p class="muted small">La solicitud y los datos médicos se guardan solo en este navegador; no se envían realmente al hospital.</p>
     </form>`;
+}
+
+function resumenDatosMedicos(solicitud) {
+  const datos = [
+    solicitud.fechaNacimiento && `Nacimiento: ${new Date(`${solicitud.fechaNacimiento}T00:00:00`).toLocaleDateString('es-ES')}`,
+    solicitud.estaturaCm && `Estatura: ${solicitud.estaturaCm} cm`,
+    solicitud.pesoKg && `Peso: ${solicitud.pesoKg} kg`,
+    solicitud.alergias && `Alergias: ${solicitud.alergias}`,
+    solicitud.antecedentes && `Antecedentes: ${solicitud.antecedentes}`,
+    solicitud.medicamentos && `Medicamentos: ${solicitud.medicamentos}`,
+  ].filter(Boolean);
+  return datos.length ? datos.map(esc).join('<br>') : 'No proporcionados';
+}
+
+function tarjetaSolicitudDoctor(solicitud) {
+  const fechaMinima = hoyISO();
+  return `
+    <article class="card solicitud-doctor">
+      <h3>${esc(solicitud.nombre)}</h3>
+      <p class="muted">${esc(solicitud.email)} · ${esc(solicitud.telefono)}</p>
+      <p><strong>Solicita:</strong> ${esc(solicitud.especialidad)}${solicitud.doctor ? ` · Profesional solicitado: ${esc(solicitud.doctor)}` : ''}</p>
+      <p><strong>Procedencia:</strong> ${esc(solicitud.distrito)}, ${esc(solicitud.comunidad)} · ${esc(solicitud.establecimiento)}</p>
+      <p><strong>Destino:</strong> ${esc(solicitud.hospital)}</p>
+      <p><strong>Motivo:</strong> ${esc(solicitud.motivo)}</p>
+      <p><strong>Información médica:</strong><br>${resumenDatosMedicos(solicitud)}</p>
+      ${solicitud.estado === 'programada' ? `<p class="badge-estado programada">Programada para ${formatoFecha(solicitud.fechaAsignada)} · ${esc(solicitud.horaAsignada)}</p>` : ''}
+      <form class="form" data-form="programarReferencia" data-id="${esc(solicitud.id)}">
+        <div class="grid-2">
+          <label>Fecha de atención
+            <input type="date" name="fecha" min="${fechaMinima}" required value="${esc(solicitud.fechaAsignada ?? '')}">
+          </label>
+          <label>Hora de atención
+            <input type="time" name="hora" required value="${esc(solicitud.horaAsignada ?? '')}">
+          </label>
+        </div>
+        <button class="btn" type="submit">${solicitud.estado === 'programada' ? 'Actualizar cita' : 'Asignar fecha y hora'}</button>
+      </form>
+    </article>`;
+}
+
+function vistaDoctor() {
+  const pendientes = db.solicitudesAtencion.filter((s) => s.estado !== 'programada');
+  const programadas = db.solicitudesAtencion.filter((s) => s.estado === 'programada');
+  return `
+    <h1 class="titulo">Atención médica</h1>
+    <p class="muted">Revisa las solicitudes y asigna una fecha y hora para la atención hospitalaria.</p>
+    <section class="seccion">
+      <h2 class="titulo-seccion">Solicitudes por programar</h2>
+      <div class="grid">${pendientes.map(tarjetaSolicitudDoctor).join('')
+        || '<p class="vacio">No hay solicitudes pendientes de programación.</p>'}</div>
+    </section>
+    <section class="seccion">
+      <h2 class="titulo-seccion">Citas programadas</h2>
+      <div class="grid">${programadas.map(tarjetaSolicitudDoctor).join('')
+        || '<p class="vacio">Aún no has programado citas.</p>'}</div>
+    </section>`;
 }
 
 function opcionesMedicos(centroId, especialidad) {
@@ -422,6 +501,7 @@ function actualizarHoras() {
 const ETIQUETAS_ESTADO = {
   pendiente: 'Pendiente de aprobación',
   aprobada: 'Aprobada',
+  programada: 'Cita programada',
   rechazada: 'Rechazada',
   cancelada: 'Cancelada',
   realizada: 'Realizada',
@@ -430,31 +510,124 @@ const ETIQUETAS_ESTADO = {
 function tarjetaCita(c, esProxima) {
   const m = medicoPorId(c.medicoId);
   const ce = centroPorId(c.centroId);
-  const estado = esProxima ? c.estado : (c.estado === 'aprobada' ? 'realizada' : c.estado);
+  const estado = esProxima ? c.estado : (c.estado === 'aprobada' || c.estado === 'programada' ? 'realizada' : c.estado);
   const motivo = c.motivoRechazo ? `<div class="motivo">Motivo: ${esc(c.motivoRechazo)}</div>` : '';
 
   return `
     <article class="card cita">
-      <div><strong>${esc(c.especialidad)}</strong> · ${esc(m?.nombre ?? 'Médico no disponible')}</div>
-      <div class="muted">🏥 ${esc(ce?.nombre ?? '—')}</div>
+      <div><strong>${esc(c.especialidad)}</strong> · ${esc(c.medicoNombre ?? m?.nombre ?? 'Médico no disponible')}</div>
+      <div class="muted">🏥 ${esc(c.centroNombre ?? ce?.nombre ?? '—')}</div>
       <div>📅 ${formatoFecha(c.fecha)} · 🕒 ${c.hora}</div>
       ${motivo}
       <div class="fila">
         <span class="badge-estado ${estado}">${ETIQUETAS_ESTADO[estado]}</span>
-        ${esProxima ? `<button class="btn btn-sm btn-danger" data-action="cancelarCita" data-id="${c.id}">Cancelar</button>` : ''}
+        ${esProxima && !c.esReferenciaHospital ? `<button class="btn btn-sm btn-danger" data-action="cancelarCita" data-id="${c.id}">Cancelar</button>` : ''}
       </div>
     </article>`;
 }
 
-function vistaMisCitas() {
-  const u = usuarioActual();
-  const mias = db.citas.filter((c) => c.pacienteId === u.id);
-  const misSolicitudes = db.solicitudesAtencion.filter((s) => s.pacienteId === u.id)
-    .sort((a, b) => b.creada.localeCompare(a.creada));
+function calendarioCitas(citas, citasProximas) {
+  const referenciaCita = citasProximas[0] || citas[0];
+  const referencia = referenciaCita ? new Date(`${referenciaCita.fecha}T00:00:00`) : new Date();
+  const anio = referencia.getFullYear();
+  const mes = referencia.getMonth();
+  const diasEnMes = new Date(anio, mes + 1, 0).getDate();
+  const desplazamiento = (new Date(anio, mes, 1).getDay() + 6) % 7;
+  const citasPorDia = new Map();
+  citas.forEach((c) => citasPorDia.set(c.fecha, (citasPorDia.get(c.fecha) || 0) + 1));
+  const diasSemana = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const celdasVacias = Array.from({ length: desplazamiento }, () => '<span class="dia-vacio" aria-hidden="true"></span>').join('');
+  const celdasDias = Array.from({ length: diasEnMes }, (_, indice) => {
+    const dia = indice + 1;
+    const fecha = `${anio}-${pad(mes + 1)}-${pad(dia)}`;
+    const cantidad = citasPorDia.get(fecha) || 0;
+    return `<div class="dia-calendario ${cantidad ? 'dia-con-cita' : ''}" ${cantidad ? `aria-label="${fecha}: ${cantidad} cita(s)"` : ''}>
+      <span class="numero-dia">${dia}</span>
+      ${cantidad ? `<span class="marca-cita">${cantidad} cita${cantidad > 1 ? 's' : ''}</span>` : ''}
+    </div>`;
+  }).join('');
+  const citasDelMes = citas.filter((c) => {
+    const fecha = new Date(`${c.fecha}T00:00:00`);
+    return fecha.getFullYear() === anio && fecha.getMonth() === mes;
+  });
+
+  return `
+    <div class="agenda-calendario">
+      <h3>${referencia.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</h3>
+      <div class="calendario-grid dias-semana">${diasSemana.map((d) => `<span>${d}</span>`).join('')}</div>
+      <div class="calendario-grid">${celdasVacias}${celdasDias}</div>
+      <div class="calendario-leyenda"><span aria-hidden="true"></span>Día con cita</div>
+      ${citasDelMes.length ? `<div class="calendario-agenda">
+        ${citasDelMes.map((c) => {
+          const medico = medicoPorId(c.medicoId);
+          return `<div class="evento-calendario">
+            <strong>${formatoFecha(c.fecha)} · ${esc(c.hora)}</strong>
+            <span>${esc(c.especialidad)}${c.medicoNombre ? ` · ${esc(c.medicoNombre)}` : medico ? ` · ${esc(medico.nombre)}` : ''}</span>
+            ${c.centroNombre ? `<span class="muted">${esc(c.centroNombre)}</span>` : ''}
+          </div>`;
+        }).join('')}
+      </div>` : '<p class="muted small">Cuando reserves una cita, aparecerá aquí su día y horario.</p>'}
+      ${citasProximas.length ? `<aside class="recordatorio-demo">
+        <strong>🔔 Recordatorio de demostración</strong>
+        <span>Aquí se mostraría un recordatorio antes de tu cita. Esta demo no envía notificaciones reales.</span>
+      </aside>` : ''}
+    </div>`;
+}
+
+function datosCalendarioPaciente(pacienteId) {
+  const citasRegistradas = db.citas.filter((c) => c.pacienteId === pacienteId);
+  const citasHospitalarias = db.solicitudesAtencion
+    .filter((s) => s.pacienteId === pacienteId && s.estado === 'programada' && s.fechaAsignada && s.horaAsignada)
+    .map((s) => ({
+      id: `referencia-${s.id}`,
+      pacienteId,
+      especialidad: s.especialidad,
+      fecha: s.fechaAsignada,
+      hora: s.horaAsignada,
+      estado: 'programada',
+      centroNombre: s.hospital,
+      medicoNombre: s.doctorAsignado || 'Equipo médico del hospital',
+      esReferenciaHospital: true,
+    }));
+  const citas = citasRegistradas.concat(citasHospitalarias);
   const ahora = `${hoyISO()} ${ahoraHHMM()}`;
-  const proximas = mias
+  const proximas = citas
     .filter((c) => esActiva(c) && claveCita(c) >= ahora)
     .sort((a, b) => claveCita(a).localeCompare(claveCita(b)));
+  const citasCalendario = citas.filter((c) => c.estado !== 'cancelada' && c.estado !== 'rechazada');
+  return { citas, proximas, citasCalendario };
+}
+
+function vistaRecordatorios() {
+  const u = usuarioActual();
+  const { proximas, citasCalendario } = datosCalendarioPaciente(u.id);
+  return `
+    <h1 class="titulo">Recordatorios</h1>
+    <p class="muted">Consulta las fechas de tus citas y los recordatorios visuales previstos.</p>
+    <section class="seccion">
+      <h2 class="titulo-seccion">Calendario de citas</h2>
+      ${calendarioCitas(citasCalendario, proximas)}
+    </section>
+    <section class="seccion">
+      <h2 class="titulo-seccion">Próximos recordatorios</h2>
+      ${proximas.length ? `<div class="grid">${proximas.map((c) => {
+        const medico = medicoPorId(c.medicoId);
+        const centro = centroPorId(c.centroId);
+        return `<article class="card recordatorio-cita">
+          <strong>${formatoFecha(c.fecha)} · ${esc(c.hora)}</strong>
+          <span>${esc(c.especialidad)}${c.medicoNombre ? ` · ${esc(c.medicoNombre)}` : medico ? ` · ${esc(medico.nombre)}` : ''}</span>
+          <span class="muted">${esc(c.centroNombre ?? centro?.nombre ?? 'Establecimiento no disponible')}</span>
+          <span class="badge-estado pendiente">Recordatorio visual</span>
+        </article>`;
+      }).join('')}</div>` : '<p class="vacio">No tienes citas próximas para recordar.</p>'}
+    </section>`;
+}
+
+function vistaMisCitas() {
+  const u = usuarioActual();
+  const { citas: mias, proximas } = datosCalendarioPaciente(u.id);
+  const misSolicitudes = db.solicitudesAtencion.filter((s) => s.pacienteId === u.id)
+    .sort((a, b) => b.creada.localeCompare(a.creada));
   const historial = mias
     .filter((c) => !proximas.includes(c))
     .sort((a, b) => claveCita(b).localeCompare(claveCita(a)));
@@ -480,7 +653,9 @@ function vistaMisCitas() {
           <div class="muted">🏥 ${esc(s.hospital)}</div>
           <div>📍 ${esc(s.distrito)}, ${esc(s.comunidad)} · ${esc(s.establecimiento)}</div>
           <div><strong>Motivo:</strong> ${esc(s.motivo)}</div>
-          <span class="badge-estado pendiente">Registrada</span>
+          <div><strong>Información médica:</strong><br>${resumenDatosMedicos(s)}</div>
+          ${s.fechaAsignada && s.horaAsignada ? `<div><strong>Cita asignada:</strong> ${formatoFecha(s.fechaAsignada)} · ${esc(s.horaAsignada)}</div>` : ''}
+          <span class="badge-estado ${s.estado === 'programada' ? 'programada' : 'pendiente'}">${s.estado === 'programada' ? 'Cita programada' : 'Registrada'}</span>
         </article>`).join('') || '<p class="vacio">Aún no has enviado solicitudes de atención hospitalaria.</p>'}
       </div>
     </section>
@@ -507,7 +682,7 @@ function vistaLogin() {
         <button class="btn" type="submit">Entrar</button>
       </form>
       <p class="muted">¿No tienes cuenta? <a href="#/registro">Regístrate</a></p>
-      <p class="muted small">Demo: paciente@demo.com / 123456</p>
+      <p class="muted small">Paciente demo: paciente@demo.com / 123456<br>Doctor demo: doctor@citasya.com / doctor123</p>
     </div>`;
 }
 
@@ -561,10 +736,12 @@ function adminReferencias() {
       <td>${esc(s.nombre)}<br><small class="muted">${esc(s.email)} · ${esc(s.telefono)}</small></td>
       <td>${esc(s.especialidad)}${s.doctor ? `<br><small class="muted">Solicita: ${esc(s.doctor)}</small>` : ''}</td>
       <td>${esc(s.distrito)} · ${esc(s.comunidad)}<br><small class="muted">${esc(s.establecimiento)}</small></td>
+      <td>${resumenDatosMedicos(s)}</td>
       <td>${esc(s.motivo)}</td>
+      <td>${s.estado === 'programada' ? `Programada<br>${formatoFecha(s.fechaAsignada)} · ${esc(s.horaAsignada)}` : 'Por programar'}</td>
       <td>${new Date(s.creada).toLocaleString('es-ES')}</td>
     </tr>`).join('');
-  return tablaHTML(['Paciente', 'Especialidad', 'Procedencia', 'Motivo', 'Fecha'], filas);
+  return tablaHTML(['Paciente', 'Especialidad', 'Procedencia', 'Información médica', 'Motivo', 'Atención', 'Fecha de solicitud'], filas);
 }
 
 function adminSolicitudes() {
@@ -737,9 +914,11 @@ const vistas = {
   login: vistaLogin,
   registro: vistaRegistro,
   'mis-citas': vistaMisCitas,
+  recordatorios: vistaRecordatorios,
+  doctor: vistaDoctor,
   admin: vistaAdmin,
 };
-const RUTAS_PROTEGIDAS = ['reservar', 'solicitud', 'mis-citas', 'admin'];
+const RUTAS_PROTEGIDAS = ['reservar', 'solicitud', 'mis-citas', 'recordatorios', 'doctor', 'admin'];
 
 /* ---------- 7. Render y enrutado (hash) ---------- */
 function render() {
@@ -753,11 +932,18 @@ function render() {
     toast('Inicia sesión para continuar.');
     return ir('#/login');
   }
-  if (ruta === 'admin' && u.rol !== 'admin') {
-    toast('Acceso solo para administradores.');
+  if ((ruta === 'admin' && u.rol !== 'admin')
+    || (ruta === 'recordatorios' && u.rol !== 'paciente')
+    || (ruta === 'doctor' && u.rol !== 'doctor')) {
+    const mensaje = ruta === 'admin' ? 'Acceso solo para administradores.'
+      : ruta === 'doctor' ? 'Acceso solo para doctores.'
+        : 'Acceso solo para pacientes.';
+    toast(mensaje);
     return ir('#/inicio');
   }
-  if ((ruta === 'login' || ruta === 'registro') && u) return ir('#/mis-citas');
+  if ((ruta === 'login' || ruta === 'registro') && u) {
+    return ir(u.rol === 'admin' ? '#/admin' : u.rol === 'doctor' ? '#/doctor' : '#/mis-citas');
+  }
 
   renderNav();
   $('#app').innerHTML = vistas[ruta](ruta === 'centros' ? partes.slice(1) : partes[1], partes[2]);
@@ -890,7 +1076,7 @@ const formularios = {
     toast(`Bienvenido, ${u.nombre}`);
     const rutaPendiente = localStorage.getItem('citasya_ruta_pendiente');
     localStorage.removeItem('citasya_ruta_pendiente');
-    ir(u.rol === 'admin' ? '#/admin' : (rutaPendiente || '#/mis-citas'));
+    ir(u.rol === 'admin' ? '#/admin' : u.rol === 'doctor' ? '#/doctor' : (rutaPendiente || '#/mis-citas'));
   },
 
   registro(f) {
@@ -944,6 +1130,12 @@ const formularios = {
     const nombre = String(f.get('nombre')).trim();
     const email = String(f.get('email')).trim();
     const telefono = String(f.get('telefono')).trim();
+    const fechaNacimiento = String(f.get('fechaNacimiento')).trim();
+    const estaturaCm = String(f.get('estaturaCm')).trim();
+    const pesoKg = String(f.get('pesoKg')).trim();
+    const alergias = String(f.get('alergias')).trim();
+    const antecedentes = String(f.get('antecedentes')).trim();
+    const medicamentos = String(f.get('medicamentos')).trim();
     const especialidad = String(f.get('especialidad')).trim();
     const doctor = String(f.get('doctor')).trim();
     const motivo = String(f.get('motivo')).trim();
@@ -955,12 +1147,39 @@ const formularios = {
       id: uid(), pacienteId: paciente.id, nombre, email, telefono,
       distrito: distrito.nombre, comunidad: comunidad.nombre,
       establecimiento: comunidad.establecimiento, hospital: HOSPITAL_REFERENCIA,
+      fechaNacimiento, estaturaCm, pesoKg, alergias, antecedentes, medicamentos,
       especialidad, doctor, motivo, estado: 'registrada', creada: new Date().toISOString(),
     });
     guardarDB();
     notificar(paciente.id, `Tu solicitud de ${especialidad} fue registrada para ${HOSPITAL_REFERENCIA}.`);
     toast('Solicitud registrada para el hospital.');
     ir('#/mis-citas');
+  },
+
+  programarReferencia(f, formulario) {
+    const doctor = usuarioActual();
+    if (!doctor || doctor.rol !== 'doctor') return ir('#/login');
+    const solicitud = db.solicitudesAtencion.find((s) => s.id === formulario.dataset.id);
+    if (!solicitud) return toast('No se encontró la solicitud seleccionada.');
+
+    const fecha = String(f.get('fecha')).trim();
+    const hora = String(f.get('hora')).trim();
+    if (!fecha || !hora) return toast('Selecciona la fecha y la hora de atención.');
+    if (fecha < hoyISO() || (fecha === hoyISO() && hora <= ahoraHHMM())) {
+      return toast('La atención debe programarse para una fecha y hora futuras.');
+    }
+
+    const actualizada = solicitud.estado === 'programada';
+    solicitud.fechaAsignada = fecha;
+    solicitud.horaAsignada = hora;
+    solicitud.doctorAsignado = doctor.nombre;
+    solicitud.doctorId = doctor.id;
+    solicitud.estado = 'programada';
+    guardarDB();
+    notificar(solicitud.pacienteId,
+      `El doctor ${doctor.nombre} ${actualizada ? 'actualizó' : 'programó'} tu cita para el ${formatoFecha(fecha)} a las ${hora} en ${solicitud.hospital}.`);
+    toast(actualizada ? 'Cita actualizada.' : 'Fecha y hora asignadas.');
+    render();
   },
 
   medico(f) {
