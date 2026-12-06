@@ -16,6 +16,40 @@
 const DB_KEY = 'citasya_demo_db_v2';
 const SESSION_KEY = 'citasya_demo_sesion';
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']; // índice = getDay()
+const HOSPITAL_REFERENCIA = 'Hospital José Soto Cadenillas de Chota';
+const DISTRITOS_CHOTA = [
+  {
+    id: 'pion', nombre: 'Pión', comunidades: [
+      { id: 'pion', nombre: 'Pión', establecimiento: 'Puesto de Salud Pión', categoria: 'I-2' },
+    ],
+  },
+  {
+    id: 'chimban', nombre: 'Chimbán', comunidades: [
+      { id: 'susangate', nombre: 'Susangate', establecimiento: 'Puesto de Salud Susangate' },
+      { id: 'el-pande', nombre: 'El Pande', establecimiento: 'Puesto de Salud El Pande', categoria: 'I-1' },
+      { id: 'chimban', nombre: 'Chimbán (capital distrital)', establecimiento: 'Puesto de Salud Chimbán' },
+    ],
+  },
+  {
+    id: 'choropampa', nombre: 'Choropampa', comunidades: [
+      { id: 'palco-la-capilla', nombre: 'Palco La Capilla', establecimiento: 'Puesto de salud rural' },
+      { id: 'mangalpa', nombre: 'Mangalpa', establecimiento: 'Puesto de salud rural' },
+      { id: 'choropampa', nombre: 'Choropampa', establecimiento: 'Puesto de Salud Choropampa' },
+    ],
+  },
+  {
+    id: 'paccha', nombre: 'Paccha', comunidades: [
+      { id: 'unigan', nombre: 'Uñigán', establecimiento: 'Puesto de Salud Uñigán' },
+      { id: 'paccha', nombre: 'Paccha (capital distrital)', establecimiento: 'Centro de Salud Paccha', categoria: 'I-4' },
+    ],
+  },
+  {
+    id: 'miracosta', nombre: 'Miracosta', comunidades: [
+      { id: 'sangana', nombre: 'Sangana', establecimiento: 'Centro de Salud Sangana' },
+      { id: 'andanga', nombre: 'Andanga', establecimiento: 'Puesto de Salud Andanga' },
+    ],
+  },
+];
 
 const DATOS_INICIALES = {
   usuarios: [
@@ -39,6 +73,7 @@ const DATOS_INICIALES = {
     { id: 'm9', nombre: 'Dr. Diego Soto', especialidad: 'Pediatría', centroId: 'c3', dias: [1, 3, 5], inicio: '10:00', fin: '13:00', duracion: 20 },
   ],
   citas: [],
+  solicitudesAtencion: [],
   notificaciones: [],
 };
 
@@ -46,7 +81,11 @@ const DATOS_INICIALES = {
 function cargarDB() {
   const guardado = localStorage.getItem(DB_KEY);
   if (guardado) {
-    try { return JSON.parse(guardado); } catch (e) { /* si está dañado, se reinicia */ }
+    try {
+      const datos = JSON.parse(guardado);
+      if (!Array.isArray(datos.solicitudesAtencion)) datos.solicitudesAtencion = [];
+      return datos;
+    } catch (e) { /* si está dañado, se reinicia */ }
   }
   const inicial = JSON.parse(JSON.stringify(DATOS_INICIALES));
   localStorage.setItem(DB_KEY, JSON.stringify(inicial));
@@ -161,17 +200,17 @@ function renderNav() {
 /* ---------- 6. Vistas ---------- */
 function vistaInicio() {
   const pasos = [
-    ['Registro', 'Crea tu cuenta e inicia sesión.'],
-    ['Buscar atención', 'Encuentra centros y sus especialidades.'],
-    ['Seleccionar cita', 'Elige especialidad, médico, fecha y horario.'],
-    ['Solicitar', 'Envías la solicitud y queda pendiente de aprobación.'],
-    ['Aprobación', 'El centro revisa y aprueba tu cita; te notificamos.'],
-    ['Mis citas', 'Consulta próximas citas, revisa tu historial o cancela.'],
+    ['Ingresar', 'Inicia sesión con tu cuenta de paciente.'],
+    ['Elegir distrito', 'Selecciona uno de los cinco distritos disponibles de Chota.'],
+    ['Seleccionar comunidad', 'Consulta el establecimiento de salud correspondiente.'],
+    ['Enviar solicitud', 'Indica tus datos, la especialidad y el motivo de atención.'],
+    ['Destino hospitalario', `La solicitud se dirige al ${HOSPITAL_REFERENCIA}.`],
+    ['Mis citas', 'Consulta las solicitudes que registraste.'],
   ];
   return `
     <section class="hero">
       <h1>Reserva tu cita médica sin hacer colas</h1>
-      <p>Busca centros de salud, elige especialidad, médico, fecha y horario, y solicita tu cita desde donde estés.</p>
+      <p>Elige tu distrito y comunidad, consulta el establecimiento de salud y registra tu solicitud para el hospital de Chota.</p>
       <div class="acciones">
         <a class="btn" href="#/centros">Buscar centros</a>
         <a class="btn btn-outline" href="#/registro">Crear cuenta</a>
@@ -210,11 +249,117 @@ function tarjetasCentros(texto = '') {
   }).join('');
 }
 
-function vistaCentros() {
+function vistaCentros(partes = []) {
+  const distrito = DISTRITOS_CHOTA.find((d) => d.id === partes[0]);
+  const comunidad = distrito?.comunidades.find((c) => c.id === partes[1]);
+  const migas = (seleccionada = null) => `
+    <nav class="breadcrumbs" aria-label="Ruta de navegación">
+      <a href="#/centros">Distritos</a>
+      ${distrito ? `<span aria-hidden="true">›</span>${seleccionada
+        ? `<a href="#/centros/${distrito.id}">Distrito de ${esc(distrito.nombre)}</a>`
+        : `<span aria-current="page">Distrito de ${esc(distrito.nombre)}</span>`}` : ''}
+      ${seleccionada ? `<span aria-hidden="true">›</span><span aria-current="page">${esc(seleccionada.nombre)}</span>` : ''}
+    </nav>`;
+
+  if (!distrito) {
+    return `
+      <h1 class="titulo">Centros de salud</h1>
+      <p class="muted">Selecciona tu distrito para consultar sus comunidades y establecimientos.</p>
+      <div class="grid distritos-grid">${DISTRITOS_CHOTA.map((d) => `
+        <a class="card distrito-card" href="#/centros/${d.id}">
+          <span class="icono-salud" aria-hidden="true">📍</span>
+          <h2>Distrito de ${esc(d.nombre)}</h2>
+          <p class="muted">${d.comunidades.length} comunidad(es)</p>
+          <span class="btn btn-sm">Ver comunidades</span>
+        </a>`).join('')}
+      </div>`;
+  }
+
+  if (!comunidad) {
+    return `
+      ${migas()}
+      <h1 class="titulo">Comunidades de ${esc(distrito.nombre)}</h1>
+      <p class="muted">Selecciona la comunidad que te corresponde.</p>
+      <div class="grid">${distrito.comunidades.map((c) => `
+        <a class="card comunidad-card" href="#/centros/${distrito.id}/${c.id}">
+          <span class="icono-salud" aria-hidden="true">🏥</span>
+          <h2>${esc(c.nombre)}</h2>
+          <p class="muted">${esc(c.establecimiento)}</p>
+          <span class="btn btn-sm">Ver establecimiento</span>
+        </a>`).join('')}
+      </div>
+      <a class="btn btn-outline" href="#/centros">← Regresar a distritos</a>`;
+  }
+
   return `
-    <h1 class="titulo">Centros de salud</h1>
-    <input class="buscador" type="search" placeholder="Buscar por nombre, especialidad o ciudad…" data-input="buscarCentros">
-    <div id="lista-centros" class="grid">${tarjetasCentros()}</div>`;
+    ${migas(comunidad)}
+    <h1 class="titulo">${esc(comunidad.establecimiento)}</h1>
+    <p class="muted">📍 Comunidad de ${esc(comunidad.nombre)}, distrito de ${esc(distrito.nombre)}</p>
+    <article class="card establecimiento-card">
+      <span class="icono-salud" aria-hidden="true">🏥</span>
+      <h2>Información del establecimiento</h2>
+      <p><strong>Establecimiento:</strong> ${esc(comunidad.establecimiento)}</p>
+      <p><strong>Comunidad:</strong> ${esc(comunidad.nombre)}</p>
+      <p><strong>Distrito:</strong> ${esc(distrito.nombre)}</p>
+      ${comunidad.categoria ? `<p><strong>Categoría:</strong> ${esc(comunidad.categoria)}</p>` : ''}
+      <div class="nota">
+        <strong>Solicitud de atención:</strong> indica la especialidad y el profesional que deseas consultar.
+        La solicitud será dirigida al ${HOSPITAL_REFERENCIA}; la disponibilidad se confirma en el hospital.
+      </div>
+      <div class="acciones">
+        <a class="btn" href="#/solicitud/${distrito.id}/${comunidad.id}">Solicitar atención hospitalaria</a>
+        <a class="btn btn-outline" href="#/centros/${distrito.id}">← Regresar a comunidades</a>
+      </div>
+    </article>`;
+}
+
+function vistaSolicitudAtencion(distritoId, comunidadId) {
+  const distrito = DISTRITOS_CHOTA.find((d) => d.id === distritoId);
+  const comunidad = distrito?.comunidades.find((c) => c.id === comunidadId);
+  if (!distrito || !comunidad) {
+    return '<p class="vacio">No se encontró la comunidad seleccionada. <a href="#/centros">Volver a distritos</a></p>';
+  }
+  const paciente = usuarioActual();
+  return `
+    <nav class="breadcrumbs" aria-label="Ruta de navegación">
+      <a href="#/centros">Distritos</a><span aria-hidden="true">›</span>
+      <a href="#/centros/${distrito.id}">Distrito de ${esc(distrito.nombre)}</a><span aria-hidden="true">›</span>
+      <a href="#/centros/${distrito.id}/${comunidad.id}">${esc(comunidad.nombre)}</a><span aria-hidden="true">›</span>
+      <span aria-current="page">Solicitud</span>
+    </nav>
+    <h1 class="titulo">Solicitud de atención médica</h1>
+    <p class="muted">Destino de la solicitud: <strong>${HOSPITAL_REFERENCIA}</strong></p>
+    <form class="form card solicitud-form" data-form="solicitudAtencion"
+      data-distrito="${distrito.id}" data-comunidad="${comunidad.id}">
+      <fieldset>
+        <legend>Procedencia</legend>
+        <p><strong>Distrito:</strong> ${esc(distrito.nombre)}</p>
+        <p><strong>Comunidad:</strong> ${esc(comunidad.nombre)}</p>
+        <p><strong>Centro o puesto de salud:</strong> ${esc(comunidad.establecimiento)}</p>
+      </fieldset>
+      <fieldset>
+        <legend>Datos del paciente</legend>
+        <div class="grid-2">
+          <label>Nombre completo<input name="nombre" required value="${esc(paciente?.nombre ?? '')}"></label>
+          <label>Correo electrónico<input type="email" name="email" required value="${esc(paciente?.email ?? '')}"></label>
+          <label>Teléfono<input type="tel" name="telefono" required value="${esc(paciente?.telefono ?? '')}"></label>
+        </div>
+      </fieldset>
+      <label>Especialidad que solicita
+        <input name="especialidad" required maxlength="100" placeholder="Escribe la especialidad que necesitas">
+      </label>
+      <label>Profesional que desea consultar (opcional)
+        <input name="doctor" maxlength="100" placeholder="Nombre del doctor, si lo conoce">
+      </label>
+      <label>Motivo de atención
+        <textarea name="motivo" rows="4" maxlength="1000" required placeholder="Describe brevemente el motivo de tu solicitud"></textarea>
+      </label>
+      <div class="acciones">
+        <button class="btn" type="submit">Enviar solicitud al hospital</button>
+        <a class="btn btn-outline" href="#/centros/${distrito.id}/${comunidad.id}">← Regresar al establecimiento</a>
+      </div>
+      <p class="muted small">La solicitud quedará registrada en esta demo y podrás consultarla en “Mis citas”.</p>
+    </form>`;
 }
 
 function opcionesMedicos(centroId, especialidad) {
@@ -304,6 +449,8 @@ function tarjetaCita(c, esProxima) {
 function vistaMisCitas() {
   const u = usuarioActual();
   const mias = db.citas.filter((c) => c.pacienteId === u.id);
+  const misSolicitudes = db.solicitudesAtencion.filter((s) => s.pacienteId === u.id)
+    .sort((a, b) => b.creada.localeCompare(a.creada));
   const ahora = `${hoyISO()} ${ahoraHHMM()}`;
   const proximas = mias
     .filter((c) => esActiva(c) && claveCita(c) >= ahora)
@@ -324,6 +471,18 @@ function vistaMisCitas() {
       <h2 class="titulo-seccion">Historial</h2>
       <div class="grid">${historial.map((c) => tarjetaCita(c, false)).join('')
         || '<p class="vacio">Aún no tienes historial.</p>'}</div>
+    </section>
+    <section class="seccion">
+      <h2 class="titulo-seccion">Solicitudes al ${HOSPITAL_REFERENCIA}</h2>
+      <div class="grid">${misSolicitudes.map((s) => `
+        <article class="card cita">
+          <div><strong>${esc(s.especialidad)}</strong>${s.doctor ? ` · ${esc(s.doctor)}` : ''}</div>
+          <div class="muted">🏥 ${esc(s.hospital)}</div>
+          <div>📍 ${esc(s.distrito)}, ${esc(s.comunidad)} · ${esc(s.establecimiento)}</div>
+          <div><strong>Motivo:</strong> ${esc(s.motivo)}</div>
+          <span class="badge-estado pendiente">Registrada</span>
+        </article>`).join('') || '<p class="vacio">Aún no has enviado solicitudes de atención hospitalaria.</p>'}
+      </div>
     </section>
     <section class="seccion">
       <h2 class="titulo-seccion">Notificaciones</h2>
@@ -385,13 +544,27 @@ function adminResumen() {
   const pacientes = db.usuarios.filter((u) => u.rol === 'paciente').length;
   const pendientes = db.citas.filter((c) => c.estado === 'pendiente').length;
   const aprobadas = db.citas.filter((c) => c.estado === 'aprobada').length;
+  const referencias = db.solicitudesAtencion.length;
   return `<div class="stats">
     ${tarjetaStat(pacientes, 'Pacientes')}
     ${tarjetaStat(db.medicos.length, 'Médicos')}
     ${tarjetaStat(db.centros.length, 'Establecimientos')}
     ${tarjetaStat(pendientes, 'Solicitudes pendientes')}
+    ${tarjetaStat(referencias, 'Referencias al hospital')}
     ${tarjetaStat(aprobadas, 'Citas aprobadas')}
   </div>`;
+}
+
+function adminReferencias() {
+  const filas = db.solicitudesAtencion.slice().sort((a, b) => b.creada.localeCompare(a.creada))
+    .map((s) => `<tr>
+      <td>${esc(s.nombre)}<br><small class="muted">${esc(s.email)} · ${esc(s.telefono)}</small></td>
+      <td>${esc(s.especialidad)}${s.doctor ? `<br><small class="muted">Solicita: ${esc(s.doctor)}</small>` : ''}</td>
+      <td>${esc(s.distrito)} · ${esc(s.comunidad)}<br><small class="muted">${esc(s.establecimiento)}</small></td>
+      <td>${esc(s.motivo)}</td>
+      <td>${new Date(s.creada).toLocaleString('es-ES')}</td>
+    </tr>`).join('');
+  return tablaHTML(['Paciente', 'Especialidad', 'Procedencia', 'Motivo', 'Fecha'], filas);
 }
 
 function adminSolicitudes() {
@@ -533,6 +706,7 @@ function adminReservas() {
 const CONTENIDO_ADMIN = {
   resumen: adminResumen,
   solicitudes: adminSolicitudes,
+  referencias: adminReferencias,
   pacientes: adminPacientes,
   medicos: adminMedicos,
   centros: adminCentros,
@@ -544,6 +718,7 @@ function vistaAdmin() {
   const tabsAdmin = [
     ['resumen', 'Resumen'],
     ['solicitudes', `Solicitudes${pendientes ? ` (${pendientes})` : ''}`],
+    ['referencias', `Referencias al hospital${db.solicitudesAtencion.length ? ` (${db.solicitudesAtencion.length})` : ''}`],
     ['pacientes', 'Pacientes'],
     ['medicos', 'Médicos y horarios'],
     ['centros', 'Establecimientos'],
@@ -557,13 +732,14 @@ function vistaAdmin() {
 const vistas = {
   inicio: vistaInicio,
   centros: vistaCentros,
+  solicitud: vistaSolicitudAtencion,
   reservar: vistaReservar,
   login: vistaLogin,
   registro: vistaRegistro,
   'mis-citas': vistaMisCitas,
   admin: vistaAdmin,
 };
-const RUTAS_PROTEGIDAS = ['reservar', 'mis-citas', 'admin'];
+const RUTAS_PROTEGIDAS = ['reservar', 'solicitud', 'mis-citas', 'admin'];
 
 /* ---------- 7. Render y enrutado (hash) ---------- */
 function render() {
@@ -573,6 +749,7 @@ function render() {
   const u = usuarioActual();
 
   if (RUTAS_PROTEGIDAS.includes(ruta) && !u) {
+    if (ruta === 'solicitud') localStorage.setItem('citasya_ruta_pendiente', location.hash);
     toast('Inicia sesión para continuar.');
     return ir('#/login');
   }
@@ -583,7 +760,7 @@ function render() {
   if ((ruta === 'login' || ruta === 'registro') && u) return ir('#/mis-citas');
 
   renderNav();
-  $('#app').innerHTML = vistas[ruta](partes[1]);
+  $('#app').innerHTML = vistas[ruta](ruta === 'centros' ? partes.slice(1) : partes[1], partes[2]);
   if (ruta === 'reservar') actualizarHoras();
   window.scrollTo(0, 0);
 }
@@ -663,6 +840,7 @@ const acciones = {
     const u = usuarioPorId(el.dataset.id);
     if (!u || !confirm(`¿Eliminar a ${u.nombre}? Se borrarán también sus citas.`)) return;
     db.citas = db.citas.filter((c) => c.pacienteId !== u.id);
+    db.solicitudesAtencion = db.solicitudesAtencion.filter((s) => s.pacienteId !== u.id);
     db.notificaciones = db.notificaciones.filter((n) => n.userId !== u.id);
     db.usuarios = db.usuarios.filter((x) => x.id !== u.id);
     guardarDB();
@@ -710,7 +888,9 @@ const formularios = {
     if (!u) return toast('Correo o contraseña incorrectos.');
     localStorage.setItem(SESSION_KEY, u.id);
     toast(`Bienvenido, ${u.nombre}`);
-    ir(u.rol === 'admin' ? '#/admin' : '#/mis-citas');
+    const rutaPendiente = localStorage.getItem('citasya_ruta_pendiente');
+    localStorage.removeItem('citasya_ruta_pendiente');
+    ir(u.rol === 'admin' ? '#/admin' : (rutaPendiente || '#/mis-citas'));
   },
 
   registro(f) {
@@ -751,6 +931,35 @@ const formularios = {
     const centro = centroPorId(medico.centroId);
     notificar(u.id, `Solicitud enviada: ${medico.nombre} (${medico.especialidad}) en ${centro.nombre}, el ${formatoFecha(fecha)} a las ${hora}. Queda pendiente de aprobación.`);
     toast('Solicitud enviada. Te avisaremos cuando sea aprobada.');
+    ir('#/mis-citas');
+  },
+
+  solicitudAtencion(f, formulario) {
+    const paciente = usuarioActual();
+    if (!paciente) return ir('#/login');
+    const distrito = DISTRITOS_CHOTA.find((d) => d.id === formulario.dataset.distrito);
+    const comunidad = distrito?.comunidades.find((c) => c.id === formulario.dataset.comunidad);
+    if (!distrito || !comunidad) return toast('No se encontró el establecimiento seleccionado.');
+
+    const nombre = String(f.get('nombre')).trim();
+    const email = String(f.get('email')).trim();
+    const telefono = String(f.get('telefono')).trim();
+    const especialidad = String(f.get('especialidad')).trim();
+    const doctor = String(f.get('doctor')).trim();
+    const motivo = String(f.get('motivo')).trim();
+    if (!nombre || !email || !telefono || !especialidad || !motivo) {
+      return toast('Completa los datos del paciente, la especialidad y el motivo de atención.');
+    }
+
+    db.solicitudesAtencion.push({
+      id: uid(), pacienteId: paciente.id, nombre, email, telefono,
+      distrito: distrito.nombre, comunidad: comunidad.nombre,
+      establecimiento: comunidad.establecimiento, hospital: HOSPITAL_REFERENCIA,
+      especialidad, doctor, motivo, estado: 'registrada', creada: new Date().toISOString(),
+    });
+    guardarDB();
+    notificar(paciente.id, `Tu solicitud de ${especialidad} fue registrada para ${HOSPITAL_REFERENCIA}.`);
+    toast('Solicitud registrada para el hospital.');
     ir('#/mis-citas');
   },
 
@@ -808,7 +1017,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', (e) => {
   e.preventDefault();
   const fn = formularios[e.target.dataset.form];
-  if (fn) fn(new FormData(e.target));
+  if (fn) fn(new FormData(e.target), e.target);
 });
 
 // Al cambiar la especialidad se actualizan los médicos; al cambiar médico/fecha, las horas

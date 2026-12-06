@@ -144,6 +144,22 @@ a { color: var(--btn); }
 }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0; }
 .chip { background: var(--referencia); color: var(--heading); border-radius: 999px; padding: .15rem .6rem; font-size: .8rem; }
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 0 0 1.25rem; color: var(--muted); font-size: .92rem; }
+.breadcrumbs [aria-current="page"] { color: var(--heading); font-weight: 600; }
+.distrito-card, .comunidad-card { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+.distrito-card { background: var(--blanco); }
+.distrito-card:hover, .comunidad-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(37, 59, 89, .12); }
+.distrito-card h2, .comunidad-card h2, .establecimiento-card h2 { margin: 0; font-size: 1.15rem; }
+.distrito-card p, .comunidad-card p { margin: 0 0 .4rem; }
+.icono-salud { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: var(--reserva); font-size: 1.25rem; }
+.comunidad-card:nth-child(3n + 2) .icono-salud { background: var(--referencia); }
+.comunidad-card:nth-child(3n) .icono-salud { background: var(--virtual); }
+.establecimiento-card { background: var(--blanco); }
+.establecimiento-card > .icono-salud { margin-bottom: .7rem; }
+.establecimiento-card .nota { margin-top: 1rem; }
+.solicitud-form { background: var(--blanco); }
+.form textarea { padding: .6rem .75rem; border: 1px solid var(--borde); border-radius: 8px; font-size: 1rem; font-family: inherit; background: var(--blanco); color: var(--texto); resize: vertical; }
+.form textarea:focus { outline: 2px solid var(--btn); border-color: transparent; }
 
 /* Reserva de citas: formulario de reserva */
 .reserva { background: var(--reserva); }
@@ -227,4 +243,5 @@ td.acc { white-space: nowrap; }
 @media (max-width: 600px) {
   .hero { padding: 2rem 1.25rem; }
   .hero h1 { font-size: 1.6rem; }
+  .breadcrumbs { font-size: .85rem; }
 }
