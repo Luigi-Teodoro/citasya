@@ -13,7 +13,7 @@
    ===================================================================== */
 
 /* ---------- 1. Datos iniciales ---------- */
-const DB_KEY = 'citasya_demo_db_v2';
+const DB_KEY = 'citasya_demo_db_v3';
 const SESSION_KEY = 'citasya_demo_sesion';
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']; // índice = getDay()
 const HOSPITAL_REFERENCIA = 'Hospital José Soto Cadenillas de Chota';
@@ -53,9 +53,9 @@ const DISTRITOS_CHOTA = [
 
 const DATOS_INICIALES = {
   usuarios: [
-    { id: 'u-admin', nombre: 'Administrador', email: 'admin@citasya.com', telefono: '000000000', password: 'admin123', rol: 'admin' },
-    { id: 'u-doctor', nombre: 'Doctor Demo', email: 'doctor@citasya.com', telefono: '000000001', password: 'doctor123', rol: 'doctor' },
-    { id: 'u-demo', nombre: 'Paciente Demo', email: 'paciente@demo.com', telefono: '999999999', password: '123456', rol: 'paciente' },
+    { id: 'u-admin', nombre: 'Administrador', dni: '00000001', email: 'admin@citasya.com', telefono: '000000000', password: 'admin123', rol: 'admin' },
+    { id: 'u-doctor', nombre: 'Doctor Demo', dni: '00000002', email: 'doctor@citasya.com', telefono: '000000001', password: 'doctor123', rol: 'doctor' },
+    { id: 'u-demo', nombre: 'Paciente Demo', dni: '12345678', email: 'paciente@demo.com', telefono: '999999999', password: '123456', rol: 'paciente' },
   ],
   centros: [
     { id: 'c1', nombre: 'Centro Médico Salud Central', direccion: 'Av. Principal 123', ciudad: 'Ciudad Demo', especialidades: ['Medicina general', 'Pediatría', 'Cardiología'] },
@@ -677,12 +677,12 @@ function vistaLogin() {
     <div class="auth card">
       <h1 class="titulo">Iniciar sesión</h1>
       <form class="form" data-form="login">
-        <label>Correo<input type="email" name="email" required></label>
+        <label>DNI<input name="dni" required inputmode="numeric" pattern="\d{8}" maxlength="8" placeholder="8 dígitos"></label>
         <label>Contraseña<input type="password" name="password" required></label>
         <button class="btn" type="submit">Entrar</button>
       </form>
       <p class="muted">¿No tienes cuenta? <a href="#/registro">Regístrate</a></p>
-      <p class="muted small">Paciente demo: paciente@demo.com / 123456<br>Doctor demo: doctor@citasya.com / doctor123</p>
+      <p class="muted small">Paciente demo: DNI 12345678 / 123456<br>Doctor demo: DNI 00000002 / doctor123<br><em>DNI ficticios, solo para el proyecto académico.</em></p>
     </div>`;
 }
 
@@ -692,7 +692,8 @@ function vistaRegistro() {
       <h1 class="titulo">Crear cuenta</h1>
       <form class="form" data-form="registro">
         <label>Nombre completo<input name="nombre" required></label>
-        <label>Correo<input type="email" name="email" required></label>
+        <label>DNI<input name="dni" required inputmode="numeric" pattern="\d{8}" maxlength="8" placeholder="8 dígitos"></label>
+        <label>Correo (opcional)<input type="email" name="email"></label>
         <label>Teléfono<input type="tel" name="telefono"></label>
         <label>Contraseña (mín. 6 caracteres)<input type="password" name="password" minlength="6" required></label>
         <label>Repite la contraseña<input type="password" name="password2" minlength="6" required></label>
@@ -1069,9 +1070,10 @@ const acciones = {
 /* ---------- 9. Formularios (data-form) ---------- */
 const formularios = {
   login(f) {
-    const email = String(f.get('email')).trim().toLowerCase();
-    const u = db.usuarios.find((x) => x.email === email && x.password === String(f.get('password')));
-    if (!u) return toast('Correo o contraseña incorrectos.');
+    const dni = String(f.get('dni')).trim();
+    if (!/^\d{8}$/.test(dni)) return toast('El DNI debe tener 8 dígitos.');
+    const u = db.usuarios.find((x) => x.dni === dni && x.password === String(f.get('password')));
+    if (!u) return toast('DNI o contraseña incorrectos.');
     localStorage.setItem(SESSION_KEY, u.id);
     toast(`Bienvenido, ${u.nombre}`);
     const rutaPendiente = localStorage.getItem('citasya_ruta_pendiente');
@@ -1081,12 +1083,14 @@ const formularios = {
 
   registro(f) {
     const nombre = String(f.get('nombre')).trim();
+    const dni = String(f.get('dni')).trim();
     const email = String(f.get('email')).trim().toLowerCase();
     const password = String(f.get('password'));
+    if (!/^\d{8}$/.test(dni)) return toast('El DNI debe tener 8 dígitos.');
     if (password.length < 6) return toast('La contraseña debe tener al menos 6 caracteres.');
     if (password !== String(f.get('password2'))) return toast('Las contraseñas no coinciden.');
-    if (db.usuarios.some((x) => x.email === email)) return toast('Ya existe una cuenta con ese correo.');
-    const nuevo = { id: uid(), nombre, email, telefono: String(f.get('telefono')).trim(), password, rol: 'paciente' };
+    if (db.usuarios.some((x) => x.dni === dni)) return toast('Ya existe una cuenta con ese DNI.');
+    const nuevo = { id: uid(), nombre, dni, email, telefono: String(f.get('telefono')).trim(), password, rol: 'paciente' };
     db.usuarios.push(nuevo);
     notificar(nuevo.id, '¡Bienvenido a CitasYA! Ya puedes buscar y solicitar citas.');
     guardarDB();
