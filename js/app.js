@@ -151,6 +151,43 @@ function notificar(userId, mensaje) {
   guardarDB();
 }
 
+// Aviso del día de la cita: se crea una sola vez por cita y por día
+function sincronizarRecordatorioHoy(u) {
+  if (u?.rol !== 'paciente') return;
+  const hoy = hoyISO();
+  let cambio = false;
+  datosCalendarioPaciente(u.id).citas
+    .filter((c) => (c.estado === 'aprobada' || c.estado === 'programada') && c.fecha === hoy)
+    .forEach((c) => {
+      const ref = `recordatorio-${c.id}-${hoy}`;
+      if (db.notificaciones.some((n) => n.ref === ref)) return;
+      const profesional = c.medicoNombre || medicoPorId(c.medicoId)?.nombre || 'tu médico';
+      db.notificaciones.unshift({
+        id: uid(), userId: u.id, ref, fecha: new Date().toISOString(), leida: false,
+        mensaje: `Hoy tienes tu cita de ${c.especialidad} a las ${c.hora} con ${profesional}. ¡No olvides asistir!`,
+      });
+      cambio = true;
+    });
+  if (cambio) guardarDB();
+}
+
+// Globos de chat con los avisos no leídos del usuario (máximo 3)
+function renderAvisos() {
+  const cont = $('#avisos');
+  if (!cont) return;
+  const u = usuarioActual();
+  const avisos = u ? db.notificaciones.filter((n) => n.userId === u.id && !n.leida).slice(0, 3) : [];
+  cont.innerHTML = avisos.map((n) => `
+    <div class="burbuja" role="status">
+      <span class="burbuja-autor">CitasYA</span>
+      <div class="burbuja-texto">${esc(n.mensaje)}</div>
+      <div class="burbuja-pie">
+        <small>${new Date(n.fecha).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small>
+        <button class="burbuja-cerrar" data-action="cerrarAviso" data-id="${n.id}">Entendido</button>
+      </div>
+    </div>`).join('');
+}
+
 // Cancela citas activas que cumplan el filtro y avisa al paciente
 function cancelarCitas(filtro, motivo) {
   db.citas.forEach((c) => {
@@ -569,7 +606,7 @@ function calendarioCitas(citas, citasProximas) {
       </div>` : '<p class="muted small">Cuando reserves una cita, aparecerá aquí su día y horario.</p>'}
       ${citasProximas.length ? `<aside class="recordatorio-demo">
         <strong>🔔 Recordatorio de demostración</strong>
-        <span>Aquí se mostraría un recordatorio antes de tu cita. Esta demo no envía notificaciones reales.</span>
+        <span>El día de tu cita recibirás un aviso tipo chat en pantalla. Es solo dentro de la web, no llega al celular ni al correo.</span>
       </aside>` : ''}
     </div>`;
 }
@@ -677,7 +714,7 @@ function vistaLogin() {
     <div class="auth card">
       <h1 class="titulo">Iniciar sesión</h1>
       <form class="form" data-form="login">
-        <label>DNI<input name="dni" required inputmode="numeric" pattern="\d{8}" maxlength="8" placeholder="8 dígitos"></label>
+        <label>DNI<input name="dni" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos"></label>
         <label>Contraseña<input type="password" name="password" required></label>
         <button class="btn" type="submit">Entrar</button>
       </form>
@@ -692,7 +729,7 @@ function vistaRegistro() {
       <h1 class="titulo">Crear cuenta</h1>
       <form class="form" data-form="registro">
         <label>Nombre completo<input name="nombre" required></label>
-        <label>DNI<input name="dni" required inputmode="numeric" pattern="\d{8}" maxlength="8" placeholder="8 dígitos"></label>
+        <label>DNI<input name="dni" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos"></label>
         <label>Correo (opcional)<input type="email" name="email"></label>
         <label>Teléfono<input type="tel" name="telefono"></label>
         <label>Contraseña (mín. 6 caracteres)<input type="password" name="password" minlength="6" required></label>
@@ -946,8 +983,10 @@ function render() {
     return ir(u.rol === 'admin' ? '#/admin' : u.rol === 'doctor' ? '#/doctor' : '#/mis-citas');
   }
 
+  sincronizarRecordatorioHoy(u);
   renderNav();
   $('#app').innerHTML = vistas[ruta](ruta === 'centros' ? partes.slice(1) : partes[1], partes[2]);
+  renderAvisos();
   if (ruta === 'reservar') actualizarHoras();
   window.scrollTo(0, 0);
 }
@@ -958,6 +997,13 @@ const acciones = {
     localStorage.removeItem(SESSION_KEY);
     toast('Sesión cerrada.');
     ir('#/inicio');
+  },
+
+  // El paciente cierra un globo de aviso (queda marcado como leído)
+  cerrarAviso(el) {
+    const n = db.notificaciones.find((x) => x.id === el.dataset.id);
+    if (n) { n.leida = true; guardarDB(); }
+    render();
   },
 
   // Paciente cancela su propia cita (pendiente o aprobada)
